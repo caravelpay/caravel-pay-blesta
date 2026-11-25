@@ -1,0 +1,18 @@
+<?php
+// Caravel Pay: the button on the invoice payment page.
+if (!empty($checkout_url)) {
+?>
+    <p><?php $this->_('CaravelPay.buildprocess.note');?></p>
+<?php if (!empty($currency_notice)) { ?>
+    <p class="caravel-pay-currency"><?php echo $this->Html->safe($currency_notice);?></p>
+<?php } ?>
+<?php if (!empty($fee_notice)) { ?>
+    <p class="caravel-pay-fees"><?php echo $this->Html->safe($fee_notice);?></p>
+<?php } ?>
+    <a class="btn btn-success" href="<?php echo $this->Html->safe($checkout_url);?>" rel="noopener"><?php $this->_('CaravelPay.buildprocess.submit');?></a>
+<?php
+} else {
+?>
+    <div class="alert alert-warning"><?php echo $this->Html->safe(isset($error) ? $error : '');?></div>
+<?php
+}

@@ -1,0 +1,42 @@
+<?php
+// Caravel Pay gateway settings: payout wallet, reconnect, and the connection status.
+// Credentials and status travel as hidden fields so saving the form keeps them (the secret is encrypted by Blesta).
+?>
+    <ul>
+        <li>
+            <?php $this->Form->label($this->_('CaravelPay.meta.status', true));?>
+            <p>
+                <strong><?php echo (isset($status['label']) ? $this->Html->safe($status['label']) : '');?></strong>
+                <?php echo (isset($status['detail']) ? $this->Html->safe($status['detail']) : '');?>
+            </p>
+            <?php if (!empty($status['hint'])) { ?><p><?php echo $this->Html->safe($status['hint']);?></p><?php } ?>
+            <p><?php $this->_('CaravelPay.meta.webhook');?> <code><?php echo $this->Html->safe(isset($webhook_url) ? $webhook_url : '');?></code></p>
+            <p><?php $this->_('CaravelPay.meta.currencies_note');?></p>
+        </li>
+        <li>
+            <?php
+            $this->Form->label($this->_('CaravelPay.meta.payout_wallet', true), 'caravel_pay_payout_wallet');
+            $this->Form->fieldText('payout_wallet', (isset($meta['payout_wallet']) ? $meta['payout_wallet'] : null), ['id' => 'caravel_pay_payout_wallet', 'class' => 'block', 'autocomplete' => 'off', 'spellcheck' => 'false']);
+            ?>
+            <span class="tooltip"><?php $this->_('AppController.tooltip.text');?><div><?php $this->_('CaravelPay.meta.payout_wallet_note');?></div></span>
+        </li>
+        <li>
+            <?php
+            $this->Form->label($this->_('CaravelPay.meta.fee_mode', true), 'caravel_pay_fee_mode');
+            $this->Form->fieldSelect('fee_mode', (isset($fee_modes) ? $fee_modes : []), (isset($fee_mode) ? $fee_mode : 'seller'), ['id' => 'caravel_pay_fee_mode']);
+            ?>
+            <span class="tooltip"><?php $this->_('AppController.tooltip.text');?><div><?php $this->_('CaravelPay.meta.fee_mode_note');?></div></span>
+        </li>
+        <li>
+            <?php
+            $this->Form->fieldCheckbox('reconnect', '1', false, ['id' => 'caravel_pay_reconnect']);
+            $this->Form->label($this->_('CaravelPay.meta.reconnect', true), 'caravel_pay_reconnect', ['class' => 'inline']);
+            ?>
+            <span class="tooltip"><?php $this->_('AppController.tooltip.text');?><div><?php $this->_('CaravelPay.meta.reconnect_note');?></div></span>
+        </li>
+    </ul>
+    <?php
+    foreach ((isset($hidden) ? $hidden : []) as $name => $value) {
+        $this->Form->fieldHidden($name, $value);
+    }
+    ?>

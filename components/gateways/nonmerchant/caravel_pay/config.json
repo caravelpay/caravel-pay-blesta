@@ -1,0 +1,14 @@
+{
+    "version": "1.2.1",
+    "name": "CaravelPay.name",
+    "description": "CaravelPay.description",
+    "icon": "bi bi-credit-card",
+    "authors": [
+        {
+            "name": "Caravel Pay",
+            "url": "https://caravelpay.app"
+        }
+    ],
+    "currencies": ["USD", "EUR", "GBP", "CAD", "AUD", "NZD", "SEK", "NOK", "DKK", "CHF", "PLN", "CZK", "HUF", "RON", "HKD", "SGD", "MXN", "BRL", "ZAR", "ILS", "INR", "THB", "MYR", "PHP", "TRY", "JPY", "KRW"],
+    "signup_url": "https://caravelpay.app/docs/integrations.html#blesta"
+}
