@@ -1,6 +1,6 @@
 <?php
 // Caravel Pay gateway settings: payout wallet, reconnect, and the connection status.
-// Credentials and status travel as hidden fields so saving the form keeps them (the secret is encrypted by Blesta).
+// Credentials and connector status stay server-side and are never rendered into admin HTML.
 ?>
     <ul>
         <li>
@@ -35,8 +35,3 @@
             <span class="tooltip"><?php $this->_('AppController.tooltip.text');?><div><?php $this->_('CaravelPay.meta.reconnect_note');?></div></span>
         </li>
     </ul>
-    <?php
-    foreach ((isset($hidden) ? $hidden : []) as $name => $value) {
-        $this->Form->fieldHidden($name, $value);
-    }
-    ?>

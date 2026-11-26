@@ -32,7 +32,7 @@ use CaravelPay\Connector\WebhookProcessor;
 
 class CaravelPay extends NonmerchantGateway
 {
-    const VERSION = '1.2.1';
+    const VERSION = '1.2.2';
     /** Meta keys the connector keeps (credentials, connection, status). */
     const CONNECTOR_KEYS = ['merchant_id', 'secret', 'retired_credentials', 'connection', 'merchant_state', 'connect_error'];
 
@@ -40,6 +40,8 @@ class CaravelPay extends NonmerchantGateway
     private $meta = [];
     /** @var object|null Blesta's Invoices model, loaded on demand */
     public $Invoices;
+    /** @var object|null Blesta's GatewayManager model, loaded on demand */
+    public $GatewayManager;
     /** @var CaravelPay\Connector\Api|null tests inject a fake */
     public static $api;
     /** @var callable|null tests inject a clock */
@@ -74,18 +76,21 @@ class CaravelPay extends NonmerchantGateway
         $connection = $this->connection($meta);
         $messages = new Messages();
         $view = $connection->statusView();
-        $this->view->set('meta', $meta);
+        $this->view->set('meta', array_diff_key($meta, array_flip(self::CONNECTOR_KEYS)));
         $this->view->set('status', ['label' => $messages->render($view['label']), 'detail' => $messages->pair($view['detail']), 'hint' => $messages->pair($view['hint'])]);
         $this->view->set('webhook_url', $this->callbackUrl());
         // Who pays the fees: the three options, and the saved one (anything else is the default).
         $this->view->set('fee_modes', $messages->feeOptions());
         $this->view->set('fee_mode', \CaravelPay\FeeMode::normalize(isset($meta['fee_mode']) ? $meta['fee_mode'] : null));
-        $this->view->set('hidden', array_intersect_key($meta, array_flip(self::CONNECTOR_KEYS)));
         return $this->view->fetch();
     }
 
     public function editSettings(array $meta)
     {
+        foreach (self::CONNECTOR_KEYS as $key) {
+            unset($meta[$key]);
+        }
+        $stored = $this->persistedConnectorMeta();
         $wallet = trim(isset($meta['payout_wallet']) ? (string) $meta['payout_wallet'] : '');
         $meta['payout_wallet'] = $wallet;
         // Who pays the fees: one of the three modes; anything else (or nothing posted) is the default.
@@ -98,22 +103,21 @@ class CaravelPay extends NonmerchantGateway
         ]]];
         $this->Input->setRules($rules);
         if (!$this->Input->validates($meta)) {
-            return $meta;
+            return array_merge($meta, $stored);
         }
         $reconnect = !empty($meta['reconnect']);
         unset($meta['reconnect']);
-        $kv = new ArrayKeyValue(array_intersect_key($meta, array_flip(self::CONNECTOR_KEYS)));
+        $kv = new ArrayKeyValue($stored);
         $connection = $this->connectionFor($kv);
         $result = $connection->afterSave($wallet, $reconnect, new ConnectInput($this->siteUrl(), '', 'blesta', self::VERSION));
         if ('failed' === $result['result']) {
             $error = $result['error'];
             $this->Input->setErrors(['payout_wallet' => ['connect' => Language::_('CaravelPay.!error.connect', true, $error->getMessage(), $error->errorCode(), (new Messages())->render(Connection::hintKey($error->errorCode(), $error->param())))]]);
-            return $meta;
+            return array_merge($meta, $stored);
         }
-        foreach (self::CONNECTOR_KEYS as $key) {
-            unset($meta[$key]);
-        }
-        return array_merge($meta, $kv->all());
+        $merged = array_merge($meta, $kv->all());
+        $this->meta = $merged;
+        return $merged;
     }
 
     public function encryptableFields()
@@ -241,6 +245,62 @@ class CaravelPay extends NonmerchantGateway
     private function connection(array $meta)
     {
         return $this->connectionFor(new ArrayKeyValue(array_intersect_key($meta, array_flip(self::CONNECTOR_KEYS))));
+    }
+
+    /**
+     * Connector metadata persisted server-side, never taken from POSTed form fields.
+     *
+     * @return array<string, mixed>
+     */
+    private function persistedConnectorMeta()
+    {
+        $allowed = array_flip(self::CONNECTOR_KEYS);
+        $fromMeta = array_intersect_key($this->meta, $allowed);
+        if (!empty($fromMeta)) {
+            return $fromMeta;
+        }
+        if (null === $this->GatewayManager) {
+            Loader::loadModels($this, ['GatewayManager']);
+        }
+        if (!is_object($this->GatewayManager)) {
+            return [];
+        }
+        $companyId = Configure::get('Blesta.company_id');
+        $raw = [];
+        if (method_exists($this->GatewayManager, 'getInstalledNonmerchant')) {
+            $installed = $this->GatewayManager->getInstalledNonmerchant($companyId, 'caravel_pay');
+            if (is_array($installed)) {
+                $first = reset($installed);
+                if (is_object($first)) {
+                    if (isset($first->meta) && is_array($first->meta)) {
+                        $raw = $first->meta;
+                    } elseif (isset($first->id) && method_exists($this->GatewayManager, 'getMeta')) {
+                        $raw = (array) $this->GatewayManager->getMeta($first->id);
+                    }
+                }
+            }
+        } elseif (method_exists($this->GatewayManager, 'getByClass')) {
+            $gateway = $this->GatewayManager->getByClass('caravel_pay', $companyId);
+            if (is_object($gateway)) {
+                if (isset($gateway->meta) && is_array($gateway->meta)) {
+                    $raw = $gateway->meta;
+                } elseif (isset($gateway->id) && method_exists($this->GatewayManager, 'getMeta')) {
+                    $raw = (array) $this->GatewayManager->getMeta($gateway->id);
+                }
+            }
+        }
+        $stored = [];
+        foreach ($raw as $key => $item) {
+            if (is_object($item) && isset($item->key)) {
+                $k = (string) $item->key;
+                if (isset($allowed[$k])) {
+                    $stored[$k] = isset($item->value) ? $item->value : '';
+                }
+            } elseif (is_string($key) && isset($allowed[$key])) {
+                $stored[$key] = $item;
+            }
+        }
+        return $stored;
     }
 
     private function connectionFor(ArrayKeyValue $kv)
