@@ -73,6 +73,10 @@ and that amount is fixed for the checkout. Your client is charged in US dollars 
 - When no confirmed exchange rate is available, no button is shown and the client is asked to try again
   shortly.
 
+## Test mode
+
+From version 1.2.3: turn on **Test mode** to create test checkouts with no real payment. The payment page shows a test panel instead of payment options (pay in full, pay part, pay after expiry, let it expire), and the same signed webhooks arrive, marked as test. A test checkout never marks an order or invoice paid: it is noted "TEST — not paid". While test mode is on, only staff logged in to this Blesta in the same browser can pay with Caravel Pay; clients see a note. Turn it off before taking real payments. See https://caravelpay.app/docs/test-mode
+
 ## Switching from PayGate
 
 PayGate offers no Blesta gateway, so there is nothing to migrate: install Caravel Pay and enable it.

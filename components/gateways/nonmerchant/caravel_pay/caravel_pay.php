@@ -32,7 +32,7 @@ use CaravelPay\Connector\WebhookProcessor;
 
 class CaravelPay extends NonmerchantGateway
 {
-    const VERSION = '1.2.2';
+    const VERSION = '1.2.3';
     /** Meta keys the connector keeps (credentials, connection, status). */
     const CONNECTOR_KEYS = ['merchant_id', 'secret', 'retired_credentials', 'connection', 'merchant_state', 'connect_error'];
 
@@ -63,6 +63,21 @@ class CaravelPay extends NonmerchantGateway
         $this->currency = $currency;
     }
 
+    /** Test mode (1.2.3): new checkouts are test checkouts (no real payment). */
+    public function testMode()
+    {
+        return isset($this->meta['test_mode']) && '1' === (string) $this->meta['test_mode'];
+    }
+
+    /** Test mode: a staff member is logged in in this browser (Blesta keeps blesta_staff_id in the shared session). */
+    public static function isStaff()
+    {
+        if (defined('CARAVEL_PAY_TESTING') && isset($GLOBALS['caravel_staff'])) {
+            return (bool) $GLOBALS['caravel_staff'];
+        }
+        return isset($_SESSION['blesta_staff_id']) && (int) $_SESSION['blesta_staff_id'] > 0;
+    }
+
     public function setMeta(?array $meta = null)
     {
         $this->meta = (array) $meta;
@@ -82,6 +97,7 @@ class CaravelPay extends NonmerchantGateway
         // Who pays the fees: the three options, and the saved one (anything else is the default).
         $this->view->set('fee_modes', $messages->feeOptions());
         $this->view->set('fee_mode', \CaravelPay\FeeMode::normalize(isset($meta['fee_mode']) ? $meta['fee_mode'] : null));
+        $this->view->set('test_mode', isset($meta['test_mode']) && '1' === (string) $meta['test_mode']);
         return $this->view->fetch();
     }
 
@@ -95,6 +111,8 @@ class CaravelPay extends NonmerchantGateway
         $meta['payout_wallet'] = $wallet;
         // Who pays the fees: one of the three modes; anything else (or nothing posted) is the default.
         $meta['fee_mode'] = \CaravelPay\FeeMode::normalize(isset($meta['fee_mode']) ? $meta['fee_mode'] : null);
+        // Test mode (1.2.3): test checkouts, shown only to staff logged in to this Blesta (no real payment).
+        $meta['test_mode'] = isset($meta['test_mode']) && '1' === (string) $meta['test_mode'] ? '1' : '0';
         $rules = ['payout_wallet' => ['valid' => [
             'rule' => function ($value) {
                 return null !== Urls::address((string) $value);
@@ -145,7 +163,12 @@ class CaravelPay extends NonmerchantGateway
         $returnUrl .= (false === strpos($returnUrl, '?') ? '?' : '&') . 'caravel_ref=' . rawurlencode($base . '-' . (string) CaravelPay\Connector\Money::cents($due));
         $connection = $this->connection($this->meta);
         $feeMode = isset($this->meta['fee_mode']) ? $this->meta['fee_mode'] : null;
-        $result = (new InvoiceCheckoutStarter($connection))->withFeeMode($feeMode)
+        if ($this->testMode() && !self::isStaff()) {
+            // Test mode: a client never reaches a test checkout.
+            $this->view->set('error', 'This payment method is not available yet.');
+            return $this->view->fetch();
+        }
+        $result = (new InvoiceCheckoutStarter($connection))->withFeeMode($feeMode)->withTestMode($this->testMode())
             ->start($base, $due, (string) $this->currency, $returnUrl, $returnUrl, $this->callbackUrl() . '?client_id=' . $clientId);
         if ($result->ok()) {
             $this->view->set('checkout_url', $result->redirect);
@@ -167,7 +190,8 @@ class CaravelPay extends NonmerchantGateway
     public function validate(array $get, array $post)
     {
         $invoices = $this->invoices();
-        $processor = new WebhookProcessor($this->connection($this->meta), $invoices, new NullEventLog(), new Messages(), [$this->callbackUrl(), $this->callbackUrl() . '?client_id=' . (int) (isset($get['client_id']) ? $get['client_id'] : 0)]);
+        $processor = (new WebhookProcessor($this->connection($this->meta), $invoices, new NullEventLog(), new Messages(), [$this->callbackUrl(), $this->callbackUrl() . '?client_id=' . (int) (isset($get['client_id']) ? $get['client_id'] : 0)]))
+            ->withTestMode($this->testMode());
         $body = self::rawBody();
         $response = $processor->handle($body, $_SERVER, isset($_SERVER['REQUEST_METHOD']) ? (string) $_SERVER['REQUEST_METHOD'] : 'GET');
         $this->log(isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '', $response->json(), 'output', $response->status < 300);

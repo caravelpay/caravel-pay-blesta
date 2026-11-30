@@ -29,6 +29,13 @@
         </li>
         <li>
             <?php
+            $this->Form->fieldCheckbox('test_mode', '1', !empty($test_mode), ['id' => 'caravel_pay_test_mode']);
+            $this->Form->label($this->_('CaravelPay.meta.test_mode', true), 'caravel_pay_test_mode', ['class' => 'inline']);
+            ?>
+            <span class="tooltip"><?php $this->_('AppController.tooltip.text');?><div><?php $this->_('CaravelPay.meta.test_mode_note');?></div></span>
+        </li>
+        <li>
+            <?php
             $this->Form->fieldCheckbox('reconnect', '1', false, ['id' => 'caravel_pay_reconnect']);
             $this->Form->label($this->_('CaravelPay.meta.reconnect', true), 'caravel_pay_reconnect', ['class' => 'inline']);
             ?>
