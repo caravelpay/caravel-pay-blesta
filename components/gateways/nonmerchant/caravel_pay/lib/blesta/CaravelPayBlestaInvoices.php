@@ -90,6 +90,9 @@ class CaravelPayBlestaInvoices extends InvoiceAdapter
      */
     public function transactionFor(Checkout $checkout)
     {
+        if ($checkout->isTest()) {
+            return null;
+        }
         $reference = CaravelPay\Connector\InvoiceReference::parse($checkout->orderId(), 'bl');
         $decoded = null !== $reference ? self::decode($reference['base']) : null;
         if (null === $decoded) {

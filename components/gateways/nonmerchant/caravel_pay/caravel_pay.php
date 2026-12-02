@@ -32,7 +32,7 @@ use CaravelPay\Connector\WebhookProcessor;
 
 class CaravelPay extends NonmerchantGateway
 {
-    const VERSION = '1.2.4';
+    const VERSION = '1.2.5';
     /** Meta keys the connector keeps (credentials, connection, status). */
     const CONNECTOR_KEYS = ['merchant_id', 'secret', 'retired_credentials', 'connection', 'merchant_state', 'connect_error'];
 
@@ -42,6 +42,10 @@ class CaravelPay extends NonmerchantGateway
     public $Invoices;
     /** @var object|null Blesta's GatewayManager model, loaded on demand */
     public $GatewayManager;
+    /** @var object|null Blesta's Html helper, loaded on demand */
+    public $Html;
+    /** @var object|null Blesta's Form helper, loaded on demand */
+    public $Form;
     /** @var CaravelPay\Connector\Api|null tests inject a fake */
     public static $api;
     /** @var callable|null tests inject a clock */
@@ -148,8 +152,9 @@ class CaravelPay extends NonmerchantGateway
      */
     public function buildProcess(array $contact_info, $amount, ?array $invoice_amounts = null, ?array $options = null)
     {
-        Loader::loadHelpers($this, ['Html']);
+        // Initialize the view before loading helpers so Blesta's Loader attaches Html/Form to $this->view.
         $this->view = $this->makeView('process', 'default', str_replace(ROOTWEBDIR, '', dirname(__FILE__) . DS));
+        Loader::loadHelpers($this, ['Form', 'Html']);
         $clientId = (int) (isset($contact_info['client_id']) ? $contact_info['client_id'] : 0);
         $base = CaravelPayBlestaInvoices::base($clientId, (array) $invoice_amounts);
         $messages = new Messages();
