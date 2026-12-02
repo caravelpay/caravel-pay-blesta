@@ -32,7 +32,7 @@ use CaravelPay\Connector\WebhookProcessor;
 
 class CaravelPay extends NonmerchantGateway
 {
-    const VERSION = '1.2.3';
+    const VERSION = '1.2.4';
     /** Meta keys the connector keeps (credentials, connection, status). */
     const CONNECTOR_KEYS = ['merchant_id', 'secret', 'retired_credentials', 'connection', 'merchant_state', 'connect_error'];
 
@@ -194,7 +194,11 @@ class CaravelPay extends NonmerchantGateway
             ->withTestMode($this->testMode());
         $body = self::rawBody();
         $response = $processor->handle($body, $_SERVER, isset($_SERVER['REQUEST_METHOD']) ? (string) $_SERVER['REQUEST_METHOD'] : 'GET');
-        $this->log(isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '', $response->json(), 'output', $response->status < 300);
+        try {
+            $this->log(isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : $this->callbackUrl(), $response->json(), 'output', $response->status < 300);
+        } catch (\Throwable $e) {
+            // Never fail a webhook acknowledgement if Blesta's gateway log rejects the entry.
+        }
         self::$lastStatus = $response->status;
         if (!headers_sent()) {
             http_response_code($response->status);
@@ -284,34 +288,53 @@ class CaravelPay extends NonmerchantGateway
             return $fromMeta;
         }
         if (null === $this->GatewayManager) {
-            Loader::loadModels($this, ['GatewayManager']);
+            try {
+                Loader::loadModels($this, ['GatewayManager']);
+            } catch (\Throwable $e) {
+                return [];
+            }
         }
         if (!is_object($this->GatewayManager)) {
             return [];
         }
         $companyId = Configure::get('Blesta.company_id');
         $raw = [];
-        if (method_exists($this->GatewayManager, 'getInstalledNonmerchant')) {
-            $installed = $this->GatewayManager->getInstalledNonmerchant($companyId, 'caravel_pay');
-            if (is_array($installed)) {
-                $first = reset($installed);
-                if (is_object($first)) {
-                    if (isset($first->meta) && is_array($first->meta)) {
-                        $raw = $first->meta;
-                    } elseif (isset($first->id) && method_exists($this->GatewayManager, 'getMeta')) {
-                        $raw = (array) $this->GatewayManager->getMeta($first->id);
+        try {
+            $gateway = null;
+            if (is_callable([$this->GatewayManager, 'getInstalledNonmerchant'])) {
+                $installed = $this->GatewayManager->getInstalledNonmerchant($companyId, 'caravel_pay');
+                if (is_object($installed)) {
+                    $gateway = $installed;
+                } elseif (is_array($installed)) {
+                    $first = reset($installed);
+                    if (is_object($first)) {
+                        $gateway = $first;
                     }
                 }
             }
-        } elseif (method_exists($this->GatewayManager, 'getByClass')) {
-            $gateway = $this->GatewayManager->getByClass('caravel_pay', $companyId);
+            if (!is_object($gateway) && is_callable([$this->GatewayManager, 'getByClass'])) {
+                $found = $this->GatewayManager->getByClass('caravel_pay', $companyId);
+                if (is_object($found)) {
+                    $gateway = $found;
+                } elseif (is_array($found)) {
+                    $first = reset($found);
+                    if (is_object($first)) {
+                        $gateway = $first;
+                    }
+                }
+            }
             if (is_object($gateway)) {
                 if (isset($gateway->meta) && is_array($gateway->meta)) {
                     $raw = $gateway->meta;
-                } elseif (isset($gateway->id) && method_exists($this->GatewayManager, 'getMeta')) {
-                    $raw = (array) $this->GatewayManager->getMeta($gateway->id);
+                } elseif (isset($gateway->id) && is_callable([$this->GatewayManager, 'get'])) {
+                    $full = $this->GatewayManager->get((int) $gateway->id);
+                    if (is_object($full) && isset($full->meta) && is_array($full->meta)) {
+                        $raw = $full->meta;
+                    }
                 }
             }
+        } catch (\Throwable $e) {
+            return [];
         }
         $stored = [];
         foreach ($raw as $key => $item) {
@@ -358,7 +381,11 @@ class CaravelPay extends NonmerchantGateway
     /** NonmerchantGateway::log() for the connector's logger. */
     public function writeLog($message, $success)
     {
-        $this->log('caravel_pay', (string) $message, 'output', (bool) $success);
+        try {
+            $this->log(Urls::configuredApiBase(), (string) $message, 'output', (bool) $success);
+        } catch (\Throwable $e) {
+            // Blesta's Gateway::log() throws when gateway_id is unset (e.g. during editSettings()).
+        }
     }
 }
 
